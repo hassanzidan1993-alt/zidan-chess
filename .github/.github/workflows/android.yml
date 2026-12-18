@@ -1,0 +1,48 @@
+
+name: Build Zidan Chess APK
+
+on:
+  push:
+    paths:
+      - 'Zidan_Chess_GitHub_Build.zip'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract project
+        run: |
+          mkdir -p android-source
+          unzip -q Zidan_Chess_GitHub_Build.zip -d android-source
+
+      - name: Build APK
+        run: |
+          GRADLEW=$(find android-source -name gradlew -type f | head -n 1)
+          if [ -z "$GRADLEW" ]; then
+            echo "Gradle wrapper not found"
+            exit 1
+          fi
+          cd "$(dirname "$GRADLEW")"
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zidan-Chess-APK
+          path: android-source/**/build/outputs/apk/debug/*.apk
