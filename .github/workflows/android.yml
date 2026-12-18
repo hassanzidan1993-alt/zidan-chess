@@ -17,11 +17,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
       - name: Install SDK packages
         run: |
           SDKM=$(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager -type f | head -n 1)
@@ -30,32 +25,42 @@ jobs:
 
       - name: Extract project
         run: |
-          test -f Zidan_Chess_GitHub_Build-2.zip || { echo "ZIP not found:"; ls -la; exit 1; }
+          test -f Zidan_Chess_GitHub_Build-2.zip || { echo "ZIP not found"; ls -la; exit 1; }
           mkdir -p android-source
           unzip -q Zidan_Chess_GitHub_Build-2.zip -d android-source
-          # فك أي ZIP داخلي
-          find android-source -name '*.zip' -type f | while read -r z; do
-            unzip -q -o "$z" -d "$(dirname "$z")/$(basename "$z" .zip)"
-          done
-          echo "=== Project files ==="
-          find android-source -maxdepth 4 -not -path '*/.git/*' | head -n 80
+          find android-source -maxdepth 4 | head -n 80
 
       - name: Build APK
         run: |
           SETTINGS=$(find android-source -name 'settings.gradle' -o -name 'settings.gradle.kts' | head -n 1)
-          if [ -z "$SETTINGS" ]; then
-            echo "ERROR: لا يوجد مشروع Android/Gradle داخل الـ ZIP"
-            exit 1
-          fi
           cd "$(dirname "$SETTINGS")"
-          echo "Project root: $(pwd)"
           echo "sdk.dir=/usr/local/lib/android/sdk" > local.properties
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew --no-daemon assembleDebug --stacktrace
-          else
-            gradle --no-daemon assembleDebug --stacktrace
-          fi
+
+          echo "=== AGP in project ==="
+          grep -rhn "com.android.tools.build:gradle\|com.android.application" build.gradle* settings.gradle* 2>/dev/null
+
+          AGP=$(grep -rhoE "(com.android.tools.build:gradle:|com.android.application['\"]? *version *['\"])[0-9]+\.[0-9]+(\.[0-9]+)?" build.gradle* settings.gradle* 2>/dev/null | grep -oE "[0-9]+\.[0-9]+(\.[0-9]+)?" | head -n 1)
+          echo "Detected AGP: $AGP"
+
+          case "$AGP" in
+            7.0*|7.1*) GV=7.4.2 ;;
+            7.2*)      GV=7.3.3 ;;
+            7.3*)      GV=7.4.2 ;;
+            7.4*)      GV=7.5 ;;
+            8.0*|8.1*) GV=8.0 ;;
+            8.2*)      GV=8.2 ;;
+            8.3*)      GV=8.4 ;;
+            8.4*)      GV=8.6 ;;
+            8.5*|8.6*) GV=8.7 ;;
+            8.7*)      GV=8.9 ;;
+            8.8*|8.9*) GV=8.10.2 ;;
+            *)         GV=8.7 ;;
+          esac
+          echo "Using Gradle $GV"
+
+          curl -sL "https://services.gradle.org/distributions/gradle-$GV-bin.zip" -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /tmp
+          /tmp/gradle-$GV/bin/gradle --no-daemon assembleDebug --stacktrace
 
       - name: Upload APK
         if: success()
