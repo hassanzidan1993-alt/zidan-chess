@@ -30,6 +30,31 @@ jobs:
           unzip -q Zidan_Chess_GitHub_Build-2.zip -d android-source
           find android-source -maxdepth 4 | head -n 80
 
+      - name: Apply custom icon
+        run: |
+          test -f icon.png || { echo "icon.png not found"; ls -la; exit 1; }
+          sudo apt-get install -y imagemagick > /dev/null
+          SETTINGS=$(find android-source -name 'settings.gradle' -o -name 'settings.gradle.kts' | head -n 1)
+          ROOT=$(dirname "$SETTINGS")
+          RES="$ROOT/app/src/main/res"
+          MANIFEST="$ROOT/app/src/main/AndroidManifest.xml"
+
+          rm -f "$RES"/mipmap-anydpi*/ic_launcher*.xml
+          rm -f "$RES"/mipmap-*/ic_launcher*.webp
+          rm -f "$RES"/mipmap-*/ic_launcher*.png
+
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            name=${d%%:*}; size=${d##*:}
+            mkdir -p "$RES/mipmap-$name"
+            convert icon.png -resize ${size}x${size} "$RES/mipmap-$name/ic_launcher.png"
+            cp "$RES/mipmap-$name/ic_launcher.png" "$RES/mipmap-$name/ic_launcher_round.png"
+          done
+
+          grep -q 'android:icon' "$MANIFEST" || sed -i 's|<application|<application android:icon="@mipmap/ic_launcher"|' "$MANIFEST"
+          grep -q 'android:roundIcon' "$MANIFEST" || sed -i 's|<application|<application android:roundIcon="@mipmap/ic_launcher_round"|' "$MANIFEST"
+          sed -i 's|android:icon="[^"]*"|android:icon="@mipmap/ic_launcher"|; s|android:roundIcon="[^"]*"|android:roundIcon="@mipmap/ic_launcher_round"|' "$MANIFEST"
+          grep -n "icon" "$MANIFEST"
+
       - name: Build APK
         run: |
           SETTINGS=$(find android-source -name 'settings.gradle' -o -name 'settings.gradle.kts' | head -n 1)
